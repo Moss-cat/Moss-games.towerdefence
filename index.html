@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>硬核无尽塔防1 · 泰坦</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 10px;
+      background: linear-gradient(135deg, #0c192b, #0f2740);
+      color: #e0f7fa;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      overflow: hidden;
+    }
+    .game-container {
+      display: flex;
+      gap: 15px;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    canvas {
+      border: 2px solid #1e3a5f;
+      border-radius: 8px;
+      background: #0d1b2a;
+      box-shadow: 0 0 20px rgba(0, 100, 255, 0.4);
+    }
+    .sidebar {
+      width: 280px;
+      background: rgba(27, 38, 59, 0.85);
+      backdrop-filter: blur(10px);
+      padding: 15px;
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+      max-height: 600px;
+      overflow-y: auto;
+      border: 1px solid #3e5a7c;
+    }
+    .panel {
+      background: rgba(13, 27, 42, 0.9);
+      padding: 14px;
+      border-radius: 10px;
+      border: 1px solid #3e5a7c;
+      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .panel:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 6px 12px rgba(0, 0, 0, 0.4);
+    }
+    h3 {
+      margin: 0 0 10px;
+      font-size: 18px;
+      color: #4fc3f7;
+      text-align: center;
+      text-shadow: 0 0 6px rgba(79, 195, 247, 0.5);
+    }
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      margin: 5px 0;
+      font-weight: bold;
+    }
+    .tower-option, .bestiary-item {
+      padding: 10px;
+      background: rgba(42, 59, 92, 0.7);
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s;
+      border: 2px solid transparent;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .tower-option:hover, .bestiary-item:hover {
+      background: rgba(58, 75, 108, 0.9);
+      transform: scale(1.02);
+    }
+    .tower-option.selected {
+      border-color: #4fc3f7;
+      box-shadow: 0 0 10px rgba(79, 195, 247, 0.6);
+    }
+    .color-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 1px solid #aaa;
+    }
+    .tower-option h4, .bestiary-name {
+      margin: 0;
+      font-size: 14px;
+      color: #81d4fa;
+    }
+    .tower-option p, .bestiary-desc {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: #bbdefb;
+    }
+    .controls {
+      text-align: center;
+      font-size: 13px;
+      color: #64ffda;
+      margin-top: 8px;
+      line-height: 1.4;
+    }
+    .message {
+      position: absolute;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.8);
+      color: white;
+      padding: 8px 16px;
+      border-radius: 6px;
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+      z-index: 100;
+      font-weight: bold;
+      border: 1px solid #4fc3f7;
+      box-shadow: 0 0 10px rgba(79, 195, 247, 0.5);
+    }
+    .speed-indicator {
+      text-align: center;
+      font-size: 14px;
+      font-weight: bold;
+      margin-top: 8px;
+      color: #ffcc00;
+      text-shadow: 0 0 5px rgba(255, 204, 0, 0.6);
+    }
+
+    /* 图鉴专属 */
+    .tabs {
+      display: flex;
+      gap: 5px;
+      margin-bottom: 10px;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 6px;
+      background: rgba(30, 50, 80, 0.8);
+      border: 1px solid #3e5a7c;
+      color: #bbdefb;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      text-align: center;
+    }
+    .tab-btn.active {
+      background: #1e3a5f;
+      color: #4fc3f7;
+      border-color: #4fc3f7;
+    }
+    #bestiary-panel { display: none; }
+    #bestiary-panel.active { display: block; }
+  </style>
+</head>
+<body>
+
+<div class="game-container">
+  <canvas id="gameCanvas" width="900" height="600"></canvas>
+  <div class="sidebar">
+    <div class="panel" id="status-panel">
+      <h3>状态面板</h3>
+      <div class="stat-row"><span>金币:</span><span id="gold">500</span></div>
+      <div class="stat-row"><span>生命:</span><span id="lives">50</span></div>
+      <div class="stat-row"><span>波次:</span><span id="wave">0</span></div>
+      <div class="speed-indicator" id="speedIndicator">▶ 正常速度</div>
+    </div>
+
+    <div class="panel" id="build-panel">
+      <h3>建造防御塔</h3>
+      <div class="tower-option" data-type="basic">
+        <div class="color-icon" style="background:#2196f3;"></div>
+        <div>
+          <h4>基础炮塔</h4>
+          <p>单体 · <strong>250</strong> 金币</p>
+        </div>
+      </div>
+      <div class="tower-option" data-type="pierce">
+        <div class="color-icon" style="background:#9c27b0;"></div>
+        <div>
+          <h4>双发炮塔</h4>
+          <p>两个目标 · <strong>400</strong> 金币</p>
+        </div>
+      </div>
+      <div class="tower-option" data-type="slow">
+        <div class="color-icon" style="background:#03dac6;"></div>
+        <div>
+          <h4>冰霜炮塔</h4>
+          <p>减速50% · <strong>450</strong> 金币</p>
+        </div>
+      </div>
+      <div class="tower-option" data-type="laser">
+        <div class="color-icon" style="background:#f50057;"></div>
+        <div>
+          <h4>激光炮塔</h4>
+          <p>持续灼烧 · <strong>600</strong> 金币</p>
+        </div>
+      </div>
+      <div class="tower-option" data-type="missile">
+        <div class="color-icon" style="background:#ff4081;"></div>
+        <div>
+          <h4>导弹炮塔</h4>
+          <p>高爆爆炸 · <strong>800</strong> 金币</p>
+        </div>
+      </div>
+      <div class="tower-option" data-type="shockwave">
+        <div class="color-icon" style="background:#ff5722;"></div>
+        <div>
+          <h4>震爆音响</h4>
+          <p>强力轰击 · <strong>900</strong> 金币</p>
+        </div>
+      </div>
+      <div class="tower-option" data-type="gamma">
+        <div class="color-icon" style="background:#00e676;"></div>
+        <div>
+          <h4>伽马射线炮</h4>
+          <p>贯穿攻击 · <strong>1050</strong> 金币</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 图鉴面板 -->
+    <div class="panel" id="bestiary-panel">
+      <h3>图鉴（图例）</h3>
+      <div class="tabs">
+        <div class="tab-btn active" data-tab="enemies">敌人</div>
+        <div class="tab-btn" data-tab="towers">炮塔</div>
+      </div>
+
+      <div id="bestiary-content">
+        <!-- 敌人列表 -->
+        <div id="enemies-list">
+          <div class="bestiary-item">
+            <div class="color-icon" style="background:#ff5252;"></div>
+            <div><div class="bestiary-name">普通怪</div><div class="bestiary-desc">基础单位，无特殊能力</div></div>
+          </div>
+          <div class="bestiary-item">
+            <div class="color-icon" style="background:#ffcc00;"></div>
+            <div><div class="bestiary-name">快怪</div><div class="bestiary-desc">移动极快，血量低</div></div>
+          </div>
+          <div class="bestiary-item">
+            <div class="color-icon" style="background:#4caf50;"></div>
+            <div><div class="bestiary-name">坦克</div><div class="bestiary-desc">高血量，移速慢</div></div>
+          </div>
+          <div class="bestiary-item">
+            <div class="color-icon" style="background:#ba68c8;"></div>
+            <div><div class="bestiary-name">飞行怪</div><div class="bestiary-desc">移速超快</div></div>
+          </div>
+          <div class="bestiary-item">
+            <div class="color-icon" style="background:#ff5722;"></div>
+            <div><div class="bestiary-name">自爆怪</div><div class="bestiary-desc">死亡时爆炸，伤害周围敌人</div></div>
+          </div>
+          <div class="bestiary-item">
+            <div class="color-icon" style="background:#78909c;"></div>
+            <div><div class="bestiary-name">潜行怪</div><div class="bestiary-desc">半透明，较难察觉</div></div>
+          </div>
+          <div class="bestiary-item">
+            <div class="color-icon" style="background:#00bcd4;"></div>
+            <div><div class="bestiary-name">机械怪</div><div class="bestiary-desc">高血量，科技单位</div></div>
+          </div>
+          <div class="bestiary-item">
+            <div class="color-icon" style="background:#e91e63;"></div>
+            <div><div class="bestiary-name">刺客</div><div class="bestiary-desc">15%几率闪避子弹</div></div>
+          </div>
+          <div class="bestiary-item">
+            <div class="color-icon" style="background:#8bc34a;"></div>
+            <div><div class="bestiary-name">蠕虫</div><div class="bestiary-desc">高血量群居单位</div></div>
+          </div>
+          <div class="bestiary-item">
+            <div class="color-icon" style="background:#81d4fa;"></div>
+            <div><div class="bestiary-name">护盾怪</div><div class="bestiary-desc">护甲减伤60%</div></div>
+          </div>
+          <div class="bestiary-item">
+            <div class="color-icon" style="background:#ffd54f;"></div>
+            <div><div class="bestiary-name">飞贼</div><div class="bestiary-desc">超音速，+20%闪避</div></div>
+          </div>
+          <div class="bestiary-item">
+            <div class="color-icon" style="background:#ab47bc;"></div>
+            <div><div class="bestiary-name">炮兵</div><div class="bestiary-desc">超慢速重型单位</div></div>
+          </div>
+          <div class="bestiary-item">
+            <div class="color-icon" style="background:#4db6ac;"></div>
+            <div><div class="bestiary-name">治疗怪</div><div class="bestiary-desc">未来可治疗同伴，目前不行</div></div>
+          </div>
+          <div class="bestiary-item">
+            <div class="color-icon" style="background:#ff9800;"></div>
+            <div><div class="bestiary-name">泰坦</div><div class="bestiary-desc">Boss级，2000血！</div></div>
+          </div>
+        </div>
+
+        <!-- 炮塔列表 -->
+        <div id="towers-list" style="display:none;">
+          <div class="bestiary-item">
+            <div class="color-icon" style="background:#2196f3;"></div>
+            <div><div class="bestiary-name">基础炮塔</div><div class="bestiary-desc">单体攻击</div></div>
+          </div>
+          <div class="bestiary-item">
+            <div class="color-icon" style="background:#9c27b0;"></div>
+            <div><div class="bestiary-name">双发炮塔</div><div class="bestiary-desc">同时攻击2个敌人</div></div>
+          </div>
+          <div class="bestiary-item">
+            <div class="color-icon" style="background:#03dac6;"></div>
+            <div><div class="bestiary-name">冰霜炮塔</div><div class="bestiary-desc">攻击附带强力减速</div></div>
+          </div>
+          <div class="bestiary-item">
+            <div class="color-icon" style="background:#f50057;"></div>
+            <div><div class="bestiary-name">激光炮塔</div><div class="bestiary-desc">持续灼烧，高频伤害</div></div>
+          </div>
+          <div class="bestiary-item">
+            <div class="color-icon" style="background:#ff4081;"></div>
+            <div><div class="bestiary-name">导弹炮塔</div><div class="bestiary-desc">命中后范围爆炸</div></div>
+          </div>
+          <div class="bestiary-item">
+            <div class="color-icon" style="background:#ff5722;"></div>
+            <div><div class="bestiary-name">震爆音响</div><div class="bestiary-desc">周期性范围轰击</div></div>
+          </div>
+          <div class="bestiary-item">
+            <div class="color-icon" style="background:#00e676;"></div>
+            <div><div class="bestiary-name">伽马射线炮</div><div class="bestiary-desc">直线贯穿</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel controls">
+      <p>P 键：暂停/继续</p>
+      <p>点击灰色区域建造</p>
+      <p style="margin-top:8px; color:#4fc3f7; cursor:pointer;" id="toggle-bestiary">📚 查看图鉴</p>
+    </div>
+  </div>
+</div>
+
+<div class="message" id="message"></div>
+
+<script>
+// ======================
+// 全局配置
+// ======================
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const cellSize = 40;
+const cols = Math.floor(canvas.width / cellSize);
+const rows = Math.floor(canvas.height / cellSize);
+
+let gold = 700;
+let lives = 50;
+let wave = 0;
+let enemies = [];
+let towers = [];
+let bullets = [];
+let aoeEffects = [];
+let gameOver = false;
+let paused = false;
+let speedMultiplier = 1;
+
+// 路径（终点在 path[path.length - 1]）
+const path = [
+  {x:0,y:2},{x:1,y:2},{x:2,y:2},{x:2,y:3},{x:2,y:4},{x:2,y:5},
+  {x:3,y:5},{x:4,y:5},{x:5,y:5},{x:6,y:5},{x:7,y:5},{x:8,y:5},
+  {x:9,y:5},{x:10,y:5},{x:11,y:5},{x:12,y:5},{x:13,y:5},{x:14,y:5},
+  {x:15,y:5},{x:16,y:5},{x:17,y:5},{x:18,y:5},{x:19,y:5},{x:20,y:5},
+  {x:21,y:5},{x:22,y:5},
+  {x:22,y:6},{x:22,y:7},{x:22,y:8},
+  {x:21,y:8},{x:20,y:8},{x:19,y:8},{x:18,y:8},{x:17,y:8},{x:16,y:8},
+  {x:15,y:8},{x:14,y:8},{x:13,y:8},{x:12,y:8},{x:11,y:8},{x:10,y:8},
+  {x:9,y:8},{x:8,y:8},{x:7,y:8},{x:6,y:8},{x:5,y:8},{x:4,y:8},
+  {x:3,y:8},{x:2,y:8},{x:1,y:8},{x:0,y:8}
+];
+
+const mapData = Array(rows).fill().map(() => Array(cols).fill(0));
+path.forEach(p => {
+  if (p.y < rows && p.x < cols) mapData[p.y][p.x] = 1;
+});
+
+// ======================
+// 敌人类
+// ======================
+class Enemy {
+  constructor(type, pathIndex = 0) {
+    this.type = type;
+    this.pathIndex = pathIndex;
+    this.x = path[pathIndex].x * cellSize + cellSize / 2;
+    this.y = path[pathIndex].y * cellSize + cellSize / 2;
+    this.speed = 1;
+    this.health = 1;
+    this.maxHealth = 1;
+    this.reward = 0;
+    this.slowed = false;
+    this.slowTimer = 0;
+    this.invisible = false;
+    this.mechanical = false;
+    this.armor = false;
+    this.dodgeChance = 0;
+
+    switch (type) {
+      case 'normal': this.speed=1.0; this.health=50; this.maxHealth=50; this.reward=13; this.color='#ff5252'; break;
+      case 'fast': this.speed=2.4; this.health=25; this.maxHealth=25; this.reward=10; this.color='#ffcc00'; break;
+      case 'tank': this.speed=0.6; this.health=200; this.maxHealth=200; this.reward=33; this.color='#4caf50'; break;
+      case 'flyer': this.speed=3.0; this.health=30; this.maxHealth=30; this.reward=18; this.color='#ba68c8'; break;
+      case 'exploder': this.speed=0.8; this.health=60; this.maxHealth=60; this.reward=22; this.color='#ff5722'; break;
+      case 'stealth': this.speed=1.5; this.health=35; this.maxHealth=35; this.reward=20; this.color='#78909c'; this.invisible=true; break;
+      case 'mech': this.speed=0.9; this.health=280; this.maxHealth=280; this.reward=43; this.color='#00bcd4'; this.mechanical=true; break;
+      case 'assassin': this.speed=2.0; this.health=55; this.maxHealth=55; this.reward=25; this.color='#e91e63'; this.dodgeChance=0.15; break;
+      case 'worm': this.speed=0.7; this.health=240; this.maxHealth=240; this.reward=35; this.color='#8bc34a'; break;
+      case 'shield': this.speed=0.7; this.health=400; this.maxHealth=400; this.reward=48; this.color='#81d4fa'; this.armor=true; break;
+      case 'flythief': this.speed=3.5; this.health=90; this.maxHealth=90; this.reward=27; this.color='#ffd54f'; this.dodgeChance=0.2; break;
+      case 'artillery': this.speed=0.5; this.health=160; this.maxHealth=160; this.reward=33; this.color='#ab47bc'; break;
+      case 'healer': this.speed=0.9; this.health=140; this.maxHealth=140; this.reward=25; this.color='#4db6ac'; break;
+      case 'titan': this.speed=0.35; this.health=2000; this.maxHealth=2000; this.reward=300; this.color='#ff9800'; this.mechanical=true; break;
+    }
+
+    const scale = Math.pow(1.1, wave);
+    this.health = Math.floor(this.health * scale);
+    this.maxHealth = this.health;
+    this.reward = Math.floor(this.reward * 0.6 * Math.min(3, scale));
+  }
+
+  update() {
+    if (this.slowed) {
+      this.slowTimer--;
+      if (this.slowTimer <= 0) this.slowed = false;
+    }
+
+    const currentSpeed = this.slowed ? this.speed * 0.4 : this.speed;
+    if (this.pathIndex >= path.length - 1) return true;
+
+    const target = path[this.pathIndex + 1];
+    const tx = target.x * cellSize + cellSize / 2;
+    const ty = target.y * cellSize + cellSize / 2;
+    const dx = tx - this.x;
+    const dy = ty - this.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist < currentSpeed) {
+      this.pathIndex++;
+      if (this.pathIndex >= path.length) return true;
+      this.x = path[this.pathIndex].x * cellSize + cellSize / 2;
+      this.y = path[this.pathIndex].y * cellSize + cellSize / 2;
+    } else {
+      this.x += (dx / dist) * currentSpeed;
+      this.y += (dy / dist) * currentSpeed;
+    }
+    return false;
+  }
+
+  draw() {
+    ctx.save();
+    ctx.globalAlpha = this.invisible ? 0.5 : 1.0;
+    ctx.fillStyle = this.color;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const barWidth = 30;
+    ctx.globalAlpha = 1.0;
+    ctx.fillStyle = '#333';
+    ctx.fillRect(this.x - barWidth/2, this.y - 35, barWidth, 6);
+    const hpPercent = this.health / this.maxHealth;
+    ctx.fillStyle = hpPercent > 0.5 ? '#4caf50' : hpPercent > 0.25 ? '#ff9800' : '#f44336';
+    ctx.fillRect(this.x - barWidth/2, this.y - 35, barWidth * hpPercent, 6);
+
+    if (this.armor) {
+      ctx.fillStyle = '#aaa';
+      ctx.font = '12px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText('🛡️', this.x, this.y + 25);
+    }
+    ctx.restore();
+  }
+
+  slow(duration = 150) { this.slowed = true; this.slowTimer = duration; }
+  takeDamage(damage) {
+    if (this.armor) damage *= 0.5;
+    if (Math.random() < this.dodgeChance) return;
+    this.health -= damage;
+  }
+}
+
+// ======================
+// 子弹类
+// ======================
+class Bullet {
+  constructor(x, y, target, damage, type = 'normal') {
+    this.x = x;
+    this.y = y;
+    this.target = target;
+    this.damage = damage;
+    this.type = type;
+    this.speed = type === 'missile' ? 3 : 5;
+    this.radius = type === 'missile' ? 75 : 0;
+    this.lifetime = 200;
+  }
+
+  update() {
+    this.lifetime--;
+    if (this.lifetime <= 0) return true;
+
+    if (!this.target || this.target.health <= 0) {
+      if (this.type === 'missile') {
+        for (const e of enemies) {
+          const d = Math.hypot(e.x - this.x, e.y - this.y);
+          if (d < this.radius) e.takeDamage(this.damage);
+        }
+        return true;
+      }
+      return true;
+    }
+
+    const dx = this.target.x - this.x;
+    const dy = this.target.y - this.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist < 5) {
+      this.target.takeDamage(this.damage);
+      if (this.target.health <= 0) {
+        gold += this.target.reward;
+        showMsg(`+${this.target.reward}`, this.target.x, this.target.y - 40, '#ffd700');
+        if (this.target.type === 'exploder') {
+          for (const e of enemies) {
+            if (e === this.target) continue;
+            const d = Math.hypot(e.x - this.target.x, e.y - this.target.y);
+            if (d < 70) e.takeDamage(30);
+          }
+        }
+      }
+      return true;
+    }
+
+    this.x += (dx / dist) * this.speed;
+    this.y += (dy / dist) * this.speed;
+    return false;
+  }
+
+  draw() {
+    ctx.fillStyle = 
+      this.type === 'missile' ? '#ff4081' :
+      this.type === 'laser' ? '#f50057' :
+      this.type === 'slow' ? '#03dac6' : '#ffeb3b';
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.type === 'missile' ? 6 : 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// ======================
+// 防御塔
+// ======================
+class Tower {
+  constructor(x, y, type) {
+    this.gridX = x;
+    this.gridY = y;
+    this.x = x * cellSize + cellSize / 2;
+    this.y = y * cellSize + cellSize / 2;
+    this.type = type;
+    this.range = 120;
+    this.damage = 15;
+    this.fireRate = 60;
+    this.cooldown = 0;
+    this.color = '#2196f3';
+
+    const config = {
+      basic:     {color:'#2196f3', range:120, damage:30, fireRate:60},
+      pierce:    {color:'#9c27b0', range:110, damage:22, fireRate:40},
+      slow:      {color:'#03dac6', range:130, damage:15, fireRate:50},
+      laser:     {color:'#f50057', range:150, damage:5,  fireRate:1.5},
+      missile:   {color:'#ff4081', range:180, damage:60, fireRate:100},
+      shockwave: {color:'#ff5722', range:80, damage:100, fireRate:100},
+      gamma:     {color:'#00e676', range:220, damage:120, fireRate:150}
+    };
+
+    const c = config[type] || config.basic;
+    Object.assign(this, c);
+  }
+
+  findTarget(filter = null) {
+    let candidates = enemies.filter(e => {
+      const d = Math.hypot(e.x - this.x, e.y - this.y);
+      return d <= this.range;
+    });
+    if (filter) candidates = candidates.filter(filter);
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => b.pathIndex - a.pathIndex);
+    return candidates[0];
+  }
+
+  update() {
+    if (this.cooldown > 0) {
+      this.cooldown -= speedMultiplier;
+      return;
+    }
+
+    if (this.type === 'shockwave') {
+      let hitCount = 0;
+      for (const e of enemies) {
+        const d = Math.hypot(e.x - this.x, e.y - this.y);
+        if (d <= this.range) {
+          e.takeDamage(this.damage);
+          hitCount++;
+        }
+      }
+      if (hitCount > 0) {
+        aoeEffects.push({x: this.x, y: this.y, radius: this.range, life: 20});
+      }
+      this.cooldown = this.fireRate;
+    } else if (this.type === 'laser') {
+      const target = this.findTarget();
+      if (target) {
+        target.takeDamage(this.damage);
+        if (target.health <= 0) {
+          gold += target.reward;
+          showMsg(`+${target.reward}`, target.x, target.y - 40, '#ffd700');
+          if (target.type === 'exploder') {
+            for (const e of enemies) {
+              if (e === target) continue;
+              const d = Math.hypot(e.x - target.x, e.y - target.y);
+              if (d < 70) e.takeDamage(30);
+            }
+          }
+        }
+        this.cooldown = this.fireRate;
+      }
+    } else if (this.type === 'slow') {
+      const target = this.findTarget();
+      if (target) {
+        target.slow();
+        bullets.push(new Bullet(this.x, this.y, target, this.damage, 'slow'));
+        this.cooldown = this.fireRate;
+      }
+    } else if (this.type === 'missile') {
+      const target = this.findTarget();
+      if (target) {
+        bullets.push(new Bullet(this.x, this.y, target, this.damage, 'missile'));
+        this.cooldown = this.fireRate;
+      }
+    } else if (this.type === 'pierce') {
+      let targets = enemies
+        .filter(e => Math.hypot(e.x - this.x, e.y - this.y) <= this.range)
+        .sort((a, b) => b.pathIndex - a.pathIndex)
+        .slice(0, 2);
+      for (let t of targets) {
+        bullets.push(new Bullet(this.x, this.y, t, this.damage));
+      }
+      this.cooldown = this.fireRate;
+    } else if (this.type === 'gamma') {
+      const target = this.findTarget();
+      if (target) {
+        const dx = target.x - this.x;
+        const dy = target.y - this.y;
+        const distToTarget = Math.hypot(dx, dy);
+        if (distToTarget === 0) return;
+        
+        const dirX = dx / distToTarget;
+        const dirY = dy / distToTarget;
+
+        // 对射线路径上所有敌人造成伤害
+        for (const e of enemies) {
+          const ex = e.x - this.x;
+          const ey = e.y - this.y;
+          const proj = ex * dirX + ey * dirY;
+          if (proj > 0 && proj <= this.range) {
+            const perp = Math.abs(ex * (-dirY) + ey * dirX);
+            if (perp < 20) {
+              e.takeDamage(this.damage);
+            }
+          }
+        }
+
+        // 添加射线特效
+        aoeEffects.push({
+          x: this.x,
+          y: this.y,
+          endX: this.x + dirX * this.range,
+          endY: this.y + dirY * this.range,
+          type: 'gammaRay',
+          life: 8
+        });
+
+        this.cooldown = this.fireRate;
+      }
+    } else {
+      const target = this.findTarget();
+      if (target) {
+        bullets.push(new Bullet(this.x, this.y, target, this.damage));
+        this.cooldown = this.fireRate;
+      }
+    }
+  }
+
+  draw() {
+    ctx.save();
+    ctx.fillStyle = this.color;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    
+    ctx.strokeStyle = `${this.color}60`;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.range, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    
+    ctx.restore();
+  }
+}
+
+// ======================
+// AOE 特效绘制
+// ======================
+function updateAndDrawAOE() {
+  for (let i = aoeEffects.length - 1; i >= 0; i--) {
+    const eff = aoeEffects[i];
+    eff.life--;
+    if (eff.life <= 0) {
+      aoeEffects.splice(i, 1);
+      continue;
+    }
+
+    if (eff.type === 'gammaRay') {
+      const alpha = Math.min(1, eff.life / 8);
+      ctx.strokeStyle = `rgba(0, 230, 118, ${alpha})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(eff.x, eff.y);
+      ctx.lineTo(eff.endX, eff.endY);
+      ctx.stroke();
+
+      ctx.fillStyle = `rgba(0, 255, 200, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(eff.endX, eff.endY, 12 * (1 - eff.life/8), 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const alpha = eff.life / 20;
+      const pulse = 1 + (1 - alpha) * 2;
+      ctx.strokeStyle = `rgba(255, 87, 34, ${alpha})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(eff.x, eff.y, eff.radius * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+}
+
+// ======================
+// UI & 工具
+// ======================
+function showMsg(text, x, y, color = '#fff') {
+  const msg = document.getElementById('message');
+  const rect = canvas.getBoundingClientRect();
+  msg.textContent = text;
+  msg.style.left = `${x + rect.left}px`;
+  msg.style.top = `${y + rect.top}px`;
+  msg.style.color = color;
+  msg.style.opacity = '1';
+  setTimeout(() => msg.style.opacity = '0', 1000);
+}
+
+function drawMap() {
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      if (mapData[y][x] === 1) {
+        const grd = ctx.createLinearGradient(x*cellSize, y*cellSize, x*cellSize+cellSize, y*cellSize+cellSize);
+        grd.addColorStop(0, '#37474f');
+        grd.addColorStop(1, '#263238');
+        ctx.fillStyle = grd;
+        ctx.fillRect(x*cellSize, y*cellSize, cellSize, cellSize);
+        ctx.strokeStyle = '#1c262b';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x*cellSize, y*cellSize, cellSize, cellSize);
+      } else {
+        ctx.fillStyle = '#1a2332';
+        ctx.fillRect(x*cellSize, y*cellSize, cellSize, cellSize);
+        ctx.strokeStyle = '#121a26';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x*cellSize, y*cellSize, cellSize, cellSize);
+      }
+    }
+  }
+}
+
+// ======================
+// 图鉴切换逻辑
+// ======================
+document.getElementById('toggle-bestiary').addEventListener('click', () => {
+  const statusPanel = document.getElementById('status-panel');
+  const buildPanel = document.getElementById('build-panel');
+  const bestiaryPanel = document.getElementById('bestiary-panel');
+
+  if (bestiaryPanel.style.display === 'block') {
+    bestiaryPanel.style.display = 'none';
+    statusPanel.style.display = 'block';
+    buildPanel.style.display = 'block';
+    document.getElementById('toggle-bestiary').textContent = '📚 查看图鉴';
+  } else {
+    bestiaryPanel.style.display = 'block';
+    statusPanel.style.display = 'none';
+    buildPanel.style.display = 'none';
+    document.getElementById('toggle-bestiary').textContent = '◀ 返回游戏';
+  }
+});
+
+// 图鉴内部标签页
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const tab = btn.dataset.tab;
+    document.getElementById('enemies-list').style.display = tab === 'enemies' ? 'block' : 'none';
+    document.getElementById('towers-list').style.display = tab === 'towers' ? 'block' : 'none';
+  });
+});
+
+// ======================
+// 建造逻辑
+// ======================
+canvas.addEventListener('click', (e) => {
+  if (paused) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.floor((e.clientX - rect.left) / cellSize);
+  const y = Math.floor((e.clientY - rect.top) / cellSize);
+
+  if (x < 0 || x >= cols || y < 0 || y >= rows || mapData[y][x] === 1) return;
+  if (towers.some(t => t.gridX === x && t.gridY === y)) {
+    showMsg('已有炮塔！', e.clientX, e.clientY - 20, '#ff9800');
+    return;
+  }
+
+  const prices = {
+    basic: 250, pierce: 500, slow: 450,
+    laser: 600, missile: 800, shockwave: 900,
+    gamma: 1050
+  };
+  const cost = prices[selectedTowerType] || 250;
+
+  if (gold < cost) {
+    showMsg('金币不足！', e.clientX, e.clientY - 20, '#f44336');
+    return;
+  }
+
+  towers.push(new Tower(x, y, selectedTowerType));
+  gold -= cost;
+  document.getElementById('gold').textContent = gold;
+});
+
+let selectedTowerType = 'basic';
+document.querySelectorAll('.tower-option').forEach(el => {
+  el.addEventListener('click', () => {
+    document.querySelectorAll('.tower-option').forEach(e => e.classList.remove('selected'));
+    el.classList.add('selected');
+    selectedTowerType = el.dataset.type;
+  });
+});
+document.querySelector('.tower-option[data-type="basic"]').classList.add('selected');
+
+// ======================
+// 键盘控制
+// ======================
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    speedMultiplier = speedMultiplier === 1 ? 2 : 1;
+    document.getElementById('speedIndicator').textContent = 
+      speedMultiplier === 2 ? '⏩ 二倍速' : '▶ 正常速度';
+  }
+  if (e.key.toLowerCase() === 'p') {
+    paused = !paused;
+    if (!paused) requestAnimationFrame(gameLoop);
+  }
+});
+
+// ======================
+// 波次生成
+// ======================
+let spawnTimer = 0;
+let currentWaveEnemies = 0;
+let totalEnemiesThisWave = 0;
+
+function startNewWave() {
+  wave++;
+  document.getElementById('wave').textContent = wave;
+  currentWaveEnemies = 0;
+  totalEnemiesThisWave = Math.floor(10 + wave * 1.8 + Math.random() * 8);
+  spawnTimer = 120;
+}
+
+function spawnEnemy() {
+  if (currentWaveEnemies >= totalEnemiesThisWave) return;
+  if (spawnTimer > 0) {
+    spawnTimer -= speedMultiplier;
+    return;
+  }
+
+  if (wave % 3 === 0 && currentWaveEnemies === 0) {
+    enemies.push(new Enemy('titan'));
+    currentWaveEnemies++;
+    spawnTimer = 500;
+    return;
+  }
+
+  let types = ['normal'];
+  if (wave >= 2) types.push('fast');
+  if (wave >= 5) types.push('tank');
+  if (wave >= 6) types.push('flyer');
+  if (wave >= 7) types.push('exploder');
+  if (wave >= 9) types.push('stealth');
+  if (wave >= 12) types.push('mech');
+  if (wave >= 15) types.push('assassin');
+  if (wave >= 16) types.push('worm');
+  if (wave >= 20) types.push('shield');
+  if (wave >= 20) types.push('flythief');
+  if (wave >= 22) types.push('artillery');
+  if (wave >= 22) types.push('healer');
+
+  const type = types[Math.floor(Math.random() * types.length)];
+  enemies.push(new Enemy(type));
+  currentWaveEnemies++;
+  spawnTimer = Math.max(10, 50 - wave * 1.0);
+}
+
+// ======================
+// 主循环
+// ======================
+function gameLoop() {
+  if (gameOver || paused) return;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawMap();
+
+  if (enemies.length === 0 && currentWaveEnemies >= totalEnemiesThisWave) {
+    startNewWave();
+  }
+  spawnEnemy();
+
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const enemy = enemies[i];
+    if (enemy.health <= 0) {
+      enemies.splice(i, 1);
+      continue;
+    }
+    if (enemy.update()) {
+      lives--;
+      document.getElementById('lives').textContent = lives;
+      enemies.splice(i, 1);
+      if (lives <= 0) {
+        gameOver = true;
+        setTimeout(() => alert(`💀 游戏结束！你坚持了 ${wave} 波！`), 100);
+      }
+      continue;
+    }
+    enemy.draw();
+  }
+
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    if (bullets[i].update()) {
+      bullets.splice(i, 1);
+    } else {
+      bullets[i].draw();
+    }
+  }
+
+  for (const tower of towers) {
+    tower.update();
+    tower.draw();
+  }
+
+  updateAndDrawAOE();
+
+  document.getElementById('gold').textContent = gold;
+  document.getElementById('lives').textContent = lives;
+
+  requestAnimationFrame(gameLoop);
+}
+
+startNewWave();
+gameLoop();
+
+</script>
+</body>
+</html>
